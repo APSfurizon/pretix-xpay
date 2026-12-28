@@ -1,6 +1,7 @@
 import hashlib
 import logging
 from datetime import datetime
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from i18nfield.strings import LazyI18nString
 from pretix.base.models import Event, Order, OrderPayment, OrderPosition
@@ -108,6 +109,32 @@ def send_refund_needed_email(orderPayment: OrderPayment, origin: str = "-") -> N
             f"XPAY_send_refund_needed_email [{orderPayment.full_id}]: Sending email with origin {origin}"
         )
         mail(to, subject, body, ctx)
+
+
+def mark_payment_canceled(
+    payment: OrderPayment, info: dict = None, log_data: dict = None
+) -> bool:
+    """
+    Marks an unfinished payment as canceled, so poll_pending_payments keeps checking it.
+    Payments which already reached another state (eg. confirmed) are left untouched.
+    """
+    with transaction.atomic():
+        locked = OrderPayment.objects.select_for_update().get(pk=payment.pk)
+        if locked.state not in (
+            OrderPayment.PAYMENT_STATE_CREATED,
+            OrderPayment.PAYMENT_STATE_PENDING,
+        ):
+            return False
+        if info:
+            locked.info_data = {**locked.info_data, **info}
+        locked.state = OrderPayment.PAYMENT_STATE_CANCELED
+        locked.save(update_fields=["state", "info"])
+    payment.refresh_from_db()
+    payment.order.log_action(
+        "pretix.event.order.payment.canceled",
+        {"local_id": payment.local_id, "provider": payment.provider, "data": log_data},
+    )
+    return True
 
 
 def translate_language(order: Order) -> str:

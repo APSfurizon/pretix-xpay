@@ -6,7 +6,7 @@ from django.http import Http404
 from django.utils.timezone import now
 from django.utils.translation import gettext_lazy as _
 from django_scopes import scopes_disabled
-from pretix.base.models import Order, OrderPayment, Quota
+from pretix.base.models import OrderPayment, Quota
 from pretix.base.settings import settings_hierarkey
 from pretix.base.signals import (
     logentry_display,
@@ -56,7 +56,9 @@ def poll_pending_payments(sender, **kwargs):
     ):
         settings = get_settings_object(payment.order.event)
         mins = (
-            int(settings.poll_pending_timeout) if settings.poll_pending_timeout else 10080
+            int(settings.poll_pending_timeout)
+            if settings.poll_pending_timeout
+            else 10080
         )
 
         # We need to process even confirmed payments to find if someone has paid two times and make the order overpaid
@@ -96,7 +98,7 @@ def poll_pending_payments(sender, **kwargs):
 
             elif data.status in XPAY_RESULT_PENDING:
                 # If the payment it's still pending, weep waiting until mins is reached
-                if (payment.created < now() - timedelta(minutes=mins)):
+                if payment.created < now() - timedelta(minutes=mins):
                     logger.warning(
                         f"XPAY_poll_pending_payments [{payment.full_id}]: "
                         "Setting payment status to fail due to poll_pending_timeout reached after xpay returned status pending"
@@ -130,7 +132,7 @@ def poll_pending_payments(sender, **kwargs):
             logger.warning(
                 f"XPAY_poll_pending_payments [{payment.full_id}]: XPay api returned 404!"
             )
-            if (payment.created < now() - timedelta(minutes=mins)):
+            if payment.created < now() - timedelta(minutes=mins):
                 logger.exception(
                     f"XPAY_poll_pending_payments [{payment.full_id}]: "
                     f"Setting payment status to fail due to poll_pending_timeout reached after xpay returned 404: {repr(e)}"

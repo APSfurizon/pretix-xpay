@@ -23,7 +23,7 @@ from pretix_xpay.constants import (
     XPAY_STATUS_SUCCESS,
 )
 from pretix_xpay.payment import XPayPaymentProvider
-from pretix_xpay.utils import get_settings_object
+from pretix_xpay.utils import get_settings_object, mark_payment_canceled
 
 PENDING_OR_CREATED_STATES = (
     OrderPayment.PAYMENT_STATE_PENDING,
@@ -102,8 +102,9 @@ class XPayOrderView:
                     self.request,
                     _("The payment has failed. You can click below to try again."),
                 )
-                payment.fail(
-                    info={"error": str(_("Payment result is in a failed status"))}
+                mark_payment_canceled(
+                    payment,
+                    info={"error": str(_("Payment result is in a failed status"))},
                 )
                 return
             else:
@@ -133,7 +134,8 @@ class ReturnView(XPayOrderView, View):
             logger.error(
                 f"XPAY_return_handle [{self.payment.full_id}]: payment failed gracefully."
             )
-            self.payment.fail(
+            canceled = mark_payment_canceled(
+                self.payment,
                 info=dict(data.items()),
                 log_data={"result": self.kwargs.get("result"), **dict(data.items())},
             )
@@ -141,16 +143,17 @@ class ReturnView(XPayOrderView, View):
                 self.request,
                 _("The payment has failed. You can click below to try again."),
             )
-            try:
-                # We've faced a coolTM nexi bug, where an user was redirected back to the KO page, however the preauthorize was successful.
-                # At midnight pretix automatically captured his preauth, taking the money from his card, but since the pretix payment
-                # was in a failed state, it was never refreshed and his order never went overpaid.
-                # This call here is to try to prevent this from happening
-                xpay.refund_preauth(self.payment, self.pprov, sendKoEmail=False)
-            except PaymentException as e:
-                logger.error(
-                    f"ReturnView [{self.payment.full_id}]: refund_preauth failed after the user was redirected back to KO page: {repr(e)}"
-                )
+            if canceled:
+                try:
+                    # We've faced a coolTM nexi bug, where an user was redirected back to the KO page, however the preauthorize was successful.
+                    # At midnight pretix automatically captured his preauth, taking the money from his card, but since the pretix payment
+                    # was in a failed state, it was never refreshed and his order never went overpaid.
+                    # This call here is to try to prevent this from happening
+                    xpay.refund_preauth(self.payment, self.pprov, sendKoEmail=False)
+                except PaymentException as e:
+                    logger.error(
+                        f"ReturnView [{self.payment.full_id}]: refund_preauth failed after the user was redirected back to KO page: {repr(e)}"
+                    )
             return self._redirect_to_order()
 
         elif self.kwargs.get("result") == "ok":
@@ -192,12 +195,13 @@ class ReturnView(XPayOrderView, View):
                     % repr(e),
                 )
                 if self.payment.state in PENDING_OR_CREATED_STATES:
-                    self.payment.fail(log_data={"exception": str(e)})
+                    mark_payment_canceled(self.payment, log_data={"exception": str(e)})
 
             return self._redirect_to_order()
 
         else:
-            self.payment.fail(
+            mark_payment_canceled(
+                self.payment,
                 info=dict(data.items()),
                 log_data={"result": self.kwargs.get("result"), **dict(data.items())},
             )
