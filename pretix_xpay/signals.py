@@ -46,13 +46,16 @@ def pretixcontrol_logentry_display(sender, logentry, **kwargs):
 @scopes_disabled()
 def poll_pending_payments(sender, **kwargs):
     logger.info("XPAY_poll_pending_payments: Running runperiodic")
+    
+    POLLED_STATES = (
+        OrderPayment.PAYMENT_STATE_PENDING,
+        OrderPayment.PAYMENT_STATE_CREATED,
+        OrderPayment.PAYMENT_STATE_CANCELED,
+    )
+    
     for payment in OrderPayment.objects.filter(
         provider="xpay",
-        state__in=[
-            OrderPayment.PAYMENT_STATE_PENDING,
-            OrderPayment.PAYMENT_STATE_CREATED,
-            OrderPayment.PAYMENT_STATE_CANCELED,
-        ],
+        state__in=POLLED_STATES,
     ):
         settings = get_settings_object(payment.order.event)
         mins = (
@@ -67,66 +70,72 @@ def poll_pending_payments(sender, **kwargs):
 
         try:
             provider = payment.payment_provider
-            data: OrderStatus = xpay.get_order_status(
-                payment=payment, provider=provider
-            )
-            try:
-                data.updatePaymentInformation(payment, provider)
-            except Exception as e:
-                logger.warning(
-                    f"XPAY_poll_pending_payments [{payment.full_id}]: Exception in updating payment info: {repr(e)}"
-                )
+            with transaction.atomic():
+                # Wait for any other request working on this payment, then ask XPay
+                payment = OrderPayment.objects.select_for_update().get(pk=payment.pk)
+                if payment.state not in POLLED_STATES:
+                    continue # race condition
 
-            if data.status in XPAY_RESULT_AUTHORIZED:
-                xpay.confirm_payment_and_capture_from_preauth(
-                    payment, provider, payment.order
+                data: OrderStatus = xpay.get_order_status(
+                    payment=payment, provider=provider
                 )
-
-            elif data.status in XPAY_RESULT_CAPTURED:
                 try:
-                    payment.confirm()
-                    logger.info(
-                        f"XPAY_poll_pending_payments [{payment.full_id}]: Payment confirmed with status {data.status}"
-                    )
-                except Quota.QuotaExceededException:
-                    logger.info(
-                        f"XPAY_poll_pending_payments [{payment.full_id}]: Canceling payment quota was exceeded"
-                    )
-                    send_refund_needed_email(
-                        payment, origin="periodic_task.poll_pending_payments"
-                    )
-
-            elif data.status in XPAY_RESULT_PENDING:
-                # If the payment it's still pending, weep waiting until mins is reached
-                if payment.created < now() - timedelta(minutes=mins):
+                    data.updatePaymentInformation(payment, provider)
+                except Exception as e:
                     logger.warning(
-                        f"XPAY_poll_pending_payments [{payment.full_id}]: "
-                        "Setting payment status to fail due to poll_pending_timeout reached after xpay returned status pending"
+                        f"XPAY_poll_pending_payments [{payment.full_id}]: Exception in updating payment info: {repr(e)}"
                     )
-                    payment.fail(log_data={"result": "poll_timeout_pending"})
-                elif payment.state == OrderPayment.PAYMENT_STATE_CREATED:
-                    with transaction.atomic():
+
+                if data.status in XPAY_RESULT_AUTHORIZED:
+                    xpay.confirm_payment_and_capture_from_preauth(
+                        payment, provider, payment.order
+                    )
+
+                elif data.status in XPAY_RESULT_CAPTURED:
+                    try:
+                        payment.confirm()
                         logger.info(
-                            f"XPAY_poll_pending_payments [{payment.full_id}]: Payment is now pending"
+                            f"XPAY_poll_pending_payments [{payment.full_id}]: Payment confirmed with status {data.status}"
                         )
-                        payment.state = OrderPayment.PAYMENT_STATE_PENDING
-                        payment.save(update_fields=["state"])
+                    except Quota.QuotaExceededException:
+                        logger.info(
+                            f"XPAY_poll_pending_payments [{payment.full_id}]: Canceling payment quota was exceeded"
+                        )
+                        send_refund_needed_email(
+                            payment, origin="periodic_task.poll_pending_payments"
+                        )
 
-            elif (
-                data.status in XPAY_RESULT_REFUNDED
-                or data.status in XPAY_RESULT_CANCELED
-            ):
-                logger.info(
-                    f"XPAY_poll_pending_payments [{payment.full_id}]: Failing payment because found in a refunded or canceled status: {data.status}"
-                )
-                payment.fail(
-                    info={"error": str(_("Payment in refund or canceled state"))}
-                )
+                elif data.status in XPAY_RESULT_PENDING:
+                    # If the payment it's still pending, weep waiting until mins is reached
+                    if payment.created < now() - timedelta(minutes=mins):
+                        logger.warning(
+                            f"XPAY_poll_pending_payments [{payment.full_id}]: "
+                            "Setting payment status to fail due to poll_pending_timeout reached after xpay returned status pending"
+                        )
+                        payment.fail(log_data={"result": "poll_timeout_pending"})
+                    elif payment.state == OrderPayment.PAYMENT_STATE_CREATED:
+                        with transaction.atomic():
+                            logger.info(
+                                f"XPAY_poll_pending_payments [{payment.full_id}]: Payment is now pending"
+                            )
+                            payment.state = OrderPayment.PAYMENT_STATE_PENDING
+                            payment.save(update_fields=["state"])
 
-            else:
-                logger.exception(
-                    f"XPAY_poll_pending_payments [{payment.full_id}]: Unrecognized payment status: {data.status}"
-                )
+                elif (
+                    data.status in XPAY_RESULT_REFUNDED
+                    or data.status in XPAY_RESULT_CANCELED
+                ):
+                    logger.info(
+                        f"XPAY_poll_pending_payments [{payment.full_id}]: Failing payment because found in a refunded or canceled status: {data.status}"
+                    )
+                    payment.fail(
+                        info={"error": str(_("Payment in refund or canceled state"))}
+                    )
+
+                else:
+                    logger.exception(
+                        f"XPAY_poll_pending_payments [{payment.full_id}]: Unrecognized payment status: {data.status}"
+                    )
 
         except Http404 as e:
             logger.warning(

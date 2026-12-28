@@ -3,6 +3,7 @@ import logging
 from collections import OrderedDict
 from datetime import datetime
 from django import forms
+from django.db import transaction
 from django.http import Http404, HttpRequest
 from django.template.loader import get_template
 from django.utils.translation import gettext_lazy as _
@@ -181,56 +182,65 @@ class XPayPaymentProvider(BasePaymentProvider):
         logger.info(
             f"XPAY_cancel_payment [{payment.full_id}]: Trying to cancel a payment"
         )
-        try:
+        with transaction.atomic():
+            # Wait for any other request working on this payment, then check if it can still be canceled
+            payment = OrderPayment.objects.select_for_update().get(pk=payment.pk)
+            if payment.state not in (
+                OrderPayment.PAYMENT_STATE_CREATED,
+                OrderPayment.PAYMENT_STATE_PENDING,
+            ):
+                raise PaymentException(f"Payment is already {payment.state}")
+            
             try:
-                order_status = xpay.get_order_status(payment=payment, provider=self)
-            except Http404:
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Order not found"
-                )
-                super().cancel_payment(payment)
-                raise Exception("Payment not found")
+                try:
+                    order_status = xpay.get_order_status(payment=payment, provider=self)
+                except Http404:
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Order not found"
+                    )
+                    super().cancel_payment(payment)
+                    raise Exception("Payment not found")
 
-            if (
-                order_status.status in XPAY_RESULT_AUTHORIZED
-                or order_status.status in XPAY_RESULT_PENDING
-            ):
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Refunding preauth payment"
-                )
-                xpay.refund_preauth(payment, self)
-                super().cancel_payment(payment)
+                if (
+                    order_status.status in XPAY_RESULT_AUTHORIZED
+                    or order_status.status in XPAY_RESULT_PENDING
+                ):
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Refunding preauth payment"
+                    )
+                    xpay.refund_preauth(payment, self)
+                    super().cancel_payment(payment)
 
-            elif order_status.status in XPAY_RESULT_CAPTURED:
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Preauthorized payment was already captured!"
-                )
-                super().cancel_payment(payment)
-                send_refund_needed_email(
-                    payment, origin="XPayPaymentProvider.cancel_payment"
-                )
-                raise Exception("Pre-authorized payment was already captured")
+                elif order_status.status in XPAY_RESULT_CAPTURED:
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Preauthorized payment was already captured!"
+                    )
+                    super().cancel_payment(payment)
+                    send_refund_needed_email(
+                        payment, origin="XPayPaymentProvider.cancel_payment"
+                    )
+                    raise Exception("Pre-authorized payment was already captured")
 
-            elif (
-                order_status.status in XPAY_RESULT_REFUNDED
-                or order_status.status in XPAY_RESULT_CANCELED
-            ):
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Payment was already in refunded or canceled state"
-                )
-                super().cancel_payment(payment)
+                elif (
+                    order_status.status in XPAY_RESULT_REFUNDED
+                    or order_status.status in XPAY_RESULT_CANCELED
+                ):
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Payment was already in refunded or canceled state"
+                    )
+                    super().cancel_payment(payment)
 
-            else:
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Unknown state {order_status.status}. Cancling the payment anyway"
-                )
-                super().cancel_payment(payment)
-                raise Exception(f"Unknown state: {order_status.status}")
+                else:
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Unknown state {order_status.status}. Cancling the payment anyway"
+                    )
+                    super().cancel_payment(payment)
+                    raise Exception(f"Unknown state: {order_status.status}")
 
-        except BaseException as e:
-            logger.warning(
-                f"A warning occurred while trying to cancel the payment {payment.full_id}: {repr(e)}"
-            )
+            except BaseException as e:
+                logger.warning(
+                    f"A warning occurred while trying to cancel the payment {payment.full_id}: {repr(e)}"
+                )
 
     def payment_form_render(self, request) -> str:
         """Renders an explainatory paragraph"""
