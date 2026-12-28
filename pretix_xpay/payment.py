@@ -133,7 +133,7 @@ class XPayPaymentProvider(BasePaymentProvider):
                     help_text=_(
                         "Pending and newly created payment orders are refreshed with regular intervals, "
                         "to check if the user have actually paid, but left the process of returning back to pretix's pages. "
-                        "This timeout specifies in how much time the payment should be considered over and should be marked as expired."
+                        "This timeout specifies in how much time the payment should be considered over and should be marked as failed."
                     ),
                 ),
             ),

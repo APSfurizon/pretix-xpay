@@ -108,7 +108,7 @@ class XPayOrderView:
                 return
             else:
                 logger.info(
-                    f"XPAY_order_process_result [{payment.full_id}]: Unrecognized state {get_params['ESITO']}"
+                    f"XPAY_order_process_result [{payment.full_id}]: Unrecognized state {get_params['esito']}"
                 )
                 raise PaymentException("Unrecognized state.")
 

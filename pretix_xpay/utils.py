@@ -160,6 +160,8 @@ class OrderOperation:
 class OrderReport:
     def __init__(self, report: dict, transaction_id: str):
         self.operations = []
+        self.full_data = report
+        self.details = None
         # If order is not created
         if report["stato"] in XPAY_RESULT_CANCELED:
             self.fallback_status = report["stato"]
@@ -203,7 +205,6 @@ class OrderReport:
             for op in details["operazioni"]:
                 op_to_add = OrderOperation(op)
                 self.operations.append(op_to_add)
-        self.full_data = report
 
     def operation_status(self):
         return (
@@ -261,6 +262,8 @@ class OrderStatus:
             return 3
         elif status in XPAY_RESULT_CAPTURED:
             return 4
+        else:
+            return -1
 
     def findBestReport(self) -> OrderReport:
         val = -1

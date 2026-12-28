@@ -56,7 +56,7 @@ def poll_pending_payments(sender, **kwargs):
     ):
         settings = get_settings_object(payment.order.event)
         mins = (
-            int(settings.poll_pending_timeout) if settings.poll_pending_timeout else 60
+            int(settings.poll_pending_timeout) if settings.poll_pending_timeout else 10080
         )
 
         # We need to process even confirmed payments to find if someone has paid two times and make the order overpaid
