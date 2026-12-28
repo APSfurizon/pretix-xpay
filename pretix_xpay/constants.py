@@ -36,10 +36,9 @@ XPAY_RESULT_CANCELED = [
     "Non generato",
     "Chiuso da backoffice",
     "Annullato",
-    "Sospeso",
-    "Storno Negato",
-    "Storno Annullato",
+    "Sospeso"
 ]
+XPAY_REFUND_REFUSED = ["Storno Negato", "Storno Annullato", "Non valido"]
 
 XPAY_OPERATION_CAPTURE = "CONTAB."
 XPAY_OPERATION_REFUND = "STORNO"

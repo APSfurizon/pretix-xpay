@@ -19,6 +19,8 @@ from pretix_xpay.constants import (
     XPAY_RESULT_CAPTURED,
     XPAY_RESULT_PENDING,
     XPAY_RESULT_REFUNDED,
+    XPAY_REFUND_REFUSED,
+    XPAY_OPERATION_REFUND
 )
 
 logger = logging.getLogger(__name__)
@@ -234,19 +236,21 @@ class OrderReport:
                 self.operations.append(op_to_add)
 
     def operation_status(self):
-        return (
-            None
-            if len(self.operations) == 0
-            else sorted(self.operations, key=lambda os: os.timestamp)[0].status
-        )
+        # Refused refunds don't change anything, so we ignore them
+        operations = [
+            op
+            for op in self.operations
+            if not (
+                op.type == XPAY_OPERATION_REFUND and op.status in XPAY_REFUND_REFUSED
+            )
+        ]
+        if len(operations) == 0:
+            return self.fallback_status
+        return max(operations, key=lambda op: op.timestamp).status
 
     @property
     def status(self):
-        return (
-            self.fallback_status
-            if len(self.operations) == 0
-            else self.operation_status()
-        )
+        return self.operation_status()
 
 
 class OrderStatus:

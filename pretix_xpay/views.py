@@ -21,9 +21,11 @@ from pretix_xpay.constants import (
     XPAY_STATUS_FAILS,
     XPAY_STATUS_PENDING,
     XPAY_STATUS_SUCCESS,
+    XPAY_RESULT_AUTHORIZED,
+    XPAY_RESULT_CAPTURED,
 )
 from pretix_xpay.payment import XPayPaymentProvider
-from pretix_xpay.utils import get_settings_object, mark_payment_canceled
+from pretix_xpay.utils import OrderStatus, get_settings_object, mark_payment_canceled
 
 PENDING_OR_CREATED_STATES = (
     OrderPayment.PAYMENT_STATE_PENDING,
@@ -66,6 +68,14 @@ class XPayOrderView:
         self, get_params: dict, payment: OrderPayment, provider: XPayPaymentProvider
     ):
         logger.info(f"XPAY_order_process_result [{payment.full_id}]: Processing result")
+        if payment.state in (OrderPayment.PAYMENT_STATE_CANCELED, OrderPayment.PAYMENT_STATE_FAILED):
+            # It may have been refunded after XPay signed these params, so ask XPay again
+            try:
+                status = xpay.get_order_status(payment, provider).status
+            except Exception as e:
+                raise PaymentException(f"Unable to check the payment status: {repr(e)}")
+            if status not in (XPAY_RESULT_AUTHORIZED + XPAY_RESULT_CAPTURED):
+                raise PaymentException(f"The payment is not valid anymore: {status}")
         with transaction.atomic():
             # Recover order payment
             payment = OrderPayment.objects.select_for_update().get(pk=payment.pk)
