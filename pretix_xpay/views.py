@@ -157,7 +157,7 @@ class ReturnView(XPayOrderView, View):
             return self._redirect_to_order()
 
         elif self.kwargs.get("result") == "ok":
-            if not xpay.return_page_validate_digest(self.request, self.pprov):
+            if not xpay.return_page_validate_digest(self.request, self.pprov, self.payment):
                 logger.error(
                     f"XPAY_return_handle [{self.payment.full_id}]: HMAC verification failed."
                 )

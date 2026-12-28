@@ -94,14 +94,15 @@ def initialize_payment_get_url(provider: XPayPaymentProvider) -> str:
 
 
 def return_page_validate_digest(
-    request: HttpRequest, provider: XPayPaymentProvider
+    request: HttpRequest, provider: XPayPaymentProvider, payment = None
 ) -> bool:
     """
     Validates the HMAC hash after successfully paying for the order.
     """
+    transactionCode = request.GET["codTrans"]
     hmac = generate_mac(
         [
-            ("codTrans", request.GET["codTrans"]),
+            ("codTrans", transactionCode),
             ("esito", request.GET["esito"]),
             ("importo", request.GET["importo"]),
             ("divisa", "EUR"),
@@ -111,7 +112,18 @@ def return_page_validate_digest(
         ],
         provider,
     )
-    return hmac == request.GET["mac"]
+    hmacMatch = hmac == request.GET["mac"]
+    if payment is None:
+        return hmacMatch
+    else:
+        if not hmacMatch:
+            return False
+        codeMatch = transactionCode == encode_order_id(payment, provider.event, provider)
+        if not codeMatch:
+            logger.error(
+                f"XPAY_return_handle [{payment.full_id}]: !!! Replay attempt detected. Hmac matched, but the transactionCode was from a different transaction."
+            )
+        return codeMatch 
 
 
 def confirm_preauth(payment: OrderPayment, provider: XPayPaymentProvider):
