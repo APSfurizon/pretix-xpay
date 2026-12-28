@@ -537,7 +537,7 @@ def refund(
         logger.error(
             f"XPAY_refund [{refund.payment.full_id}@{refund.full_id}]: refund request failed gracefully."
         )
-        raise ValueError(
+        raise PaymentException(
             _('Unable to refund payment %s. Error code: %d. Error message: "%s"')
             % (
                 transaction_code,
@@ -549,7 +549,7 @@ def refund(
         logger.error(
             f'XPAY_refund [{refund.payment.full_id}@{refund.full_id}]: Unknown result \'{result["esito"]}\'.'
         )
-        raise ValueError(
+        raise PaymentException(
             _('Invalid parameter "esito" (%s) for %s.')
             % (result["esito"], transaction_code)
         )
@@ -566,7 +566,7 @@ def refund(
         logger.error(
             f"XPAY_refund [{refund.payment.full_id}@{refund.full_id}]: HMAC verification failed."
         )
-        raise ValueError(
+        raise PaymentException(
             _("Unable to validate refund response for %s.") % transaction_code
         )
 

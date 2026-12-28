@@ -282,31 +282,37 @@ class XPayPaymentProvider(BasePaymentProvider):
         amount = None
         cardInfo = None
         if payment_info is not None:
-            if (
-                "data" in payment_info
-                and payment_info["data"] is not None
-                and "orario" in payment_info
-                and payment_info["orario"] is not None
-            ):
-                d = int(payment_info["data"])
-                o = int(payment_info["orario"])
-                date = datetime(
-                    (d // 10000) % 10000,
-                    (d // 100) % 100,
-                    (d // 1) % 100,
-                    (o // 10000) % 100,
-                    (o // 100) % 100,
-                    (o // 1) % 100,
-                ).strftime("%Y-%m-%d %H:%M:%S")
-            if (
-                "divisa" in payment_info
-                and payment_info["divisa"] is not None
-                and "importo" in payment_info
-                and payment_info["importo"] is not None
-            ):
-                i = int(payment_info["importo"])
-                d = payment_info["divisa"]
-                amount = f"{d} {i // 100}.{i % 100}"
+            try:
+                if (
+                    "data" in payment_info
+                    and payment_info["data"] is not None
+                    and "orario" in payment_info
+                    and payment_info["orario"] is not None
+                ):
+                    d = int(payment_info["data"])
+                    o = int(payment_info["orario"])
+                    date = datetime(
+                        (d // 10000) % 10000,
+                        (d // 100) % 100,
+                        (d // 1) % 100,
+                        (o // 10000) % 100,
+                        (o // 100) % 100,
+                        (o // 1) % 100,
+                    ).strftime("%Y-%m-%d %H:%M:%S")
+                if (
+                    "divisa" in payment_info
+                    and payment_info["divisa"] is not None
+                    and "importo" in payment_info
+                    and payment_info["importo"] is not None
+                ):
+                    i = int(payment_info["importo"])
+                    d = payment_info["divisa"]
+                    amount = f"{d} {i // 100}.{i % 100}"
+            except ValueError as e:
+                # The ko page saves whatever is in its url, so there could be anything here
+                logger.warning(
+                    f"XPAY_payment_control_render [{payment.full_id}]: Invalid payment info: {repr(e)}"
+                )
             if (
                 "pan" in payment_info
                 and payment_info["pan"] is not None

@@ -228,6 +228,8 @@ class ReturnView(XPayOrderView, View):
             return self._redirect_to_order()
 
     def _redirect_to_order(self):
+        # If something went wrong the confirmation is undone, but self.order could still say that it's paid
+        self.order.refresh_from_db()
         return redirect(
             eventreverse(
                 self.request.event,
