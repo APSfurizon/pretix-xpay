@@ -95,8 +95,14 @@ def poll_pending_payments(sender, **kwargs):
                     )
 
             elif data.status in XPAY_RESULT_PENDING:
-                # If the payment it's still pending, weep waiting
-                if payment.state == OrderPayment.PAYMENT_STATE_CREATED:
+                # If the payment it's still pending, weep waiting until mins is reached
+                if (payment.created < now() - timedelta(minutes=mins)):
+                    logger.warning(
+                        f"XPAY_poll_pending_payments [{payment.full_id}]: "
+                        "Setting payment status to fail due to poll_pending_timeout reached after xpay returned status pending"
+                    )
+                    payment.fail(log_data={"result": "poll_timeout_pending"})
+                elif payment.state == OrderPayment.PAYMENT_STATE_CREATED:
                     with transaction.atomic():
                         logger.info(
                             f"XPAY_poll_pending_payments [{payment.full_id}]: Payment is now pending"
@@ -121,16 +127,15 @@ def poll_pending_payments(sender, **kwargs):
                 )
 
         except Http404 as e:
-            if (
-                payment.order.status == Order.STATUS_EXPIRED
-                and payment.created < now() - timedelta(minutes=mins)
-            ):
+            logger.warning(
+                f"XPAY_poll_pending_payments [{payment.full_id}]: XPay api returned 404!"
+            )
+            if (payment.created < now() - timedelta(minutes=mins)):
                 logger.exception(
                     f"XPAY_poll_pending_payments [{payment.full_id}]: "
-                    "Setting payment status to fail due to expired order and poll_pending_timeout reached: ",
-                    e,
+                    f"Setting payment status to fail due to poll_pending_timeout reached after xpay returned 404: {repr(e)}"
                 )
-                payment.fail(log_data={"result": "poll_timeout"})
+                payment.fail(log_data={"result": "poll_timeout_404"})
 
         except Exception as e:
             logger.exception(
