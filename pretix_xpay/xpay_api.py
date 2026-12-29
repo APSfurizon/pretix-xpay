@@ -22,9 +22,9 @@ from pretix_xpay.utils import (
     generate_mac,
     get_alias_key,
     get_xpay_api_url,
+    is_refund_enabled,
     send_refund_needed_email,
     translate_language,
-    is_refund_enabled
 )
 
 logger = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ def initialize_payment_get_url(provider: XPayPaymentProvider) -> str:
 
 
 def return_page_validate_digest(
-    request: HttpRequest, provider: XPayPaymentProvider, payment = None
+    request: HttpRequest, provider: XPayPaymentProvider, payment: OrderPayment
 ) -> bool:
     """
     Validates the HMAC hash after successfully paying for the order.
@@ -112,18 +112,16 @@ def return_page_validate_digest(
         ],
         provider,
     )
-    hmacMatch = hmac == request.GET["mac"]
-    if payment is None:
-        return hmacMatch
-    else:
-        if not hmacMatch:
-            return False
-        codeMatch = transactionCode == encode_order_id(payment, provider.event, provider)
-        if not codeMatch:
-            logger.error(
-                f"XPAY_return_handle [{payment.full_id}]: !!! Replay attempt detected. Hmac matched, but the transactionCode was from a different transaction."
-            )
-        return codeMatch 
+    if hmac != request.GET["mac"]:
+        return False
+
+    # The hmac only proves that XPay signed these params, not that they belong to this payment
+    codeMatch = transactionCode == encode_order_id(payment, provider.event, provider)
+    if not codeMatch:
+        logger.error(
+            f"XPAY_return_handle [{payment.full_id}]: !!! Replay attempt detected. Hmac matched, but the transactionCode was from a different transaction."
+        )
+    return codeMatch
 
 
 def confirm_preauth(payment: OrderPayment, provider: XPayPaymentProvider):

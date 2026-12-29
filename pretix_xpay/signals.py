@@ -46,13 +46,13 @@ def pretixcontrol_logentry_display(sender, logentry, **kwargs):
 @scopes_disabled()
 def poll_pending_payments(sender, **kwargs):
     logger.info("XPAY_poll_pending_payments: Running runperiodic")
-    
+
     POLLED_STATES = (
         OrderPayment.PAYMENT_STATE_PENDING,
         OrderPayment.PAYMENT_STATE_CREATED,
         OrderPayment.PAYMENT_STATE_CANCELED,
     )
-    
+
     for payment in OrderPayment.objects.filter(
         provider="xpay",
         state__in=POLLED_STATES,
@@ -74,7 +74,7 @@ def poll_pending_payments(sender, **kwargs):
                 # Wait for any other request working on this payment, then ask XPay
                 payment = OrderPayment.objects.select_for_update().get(pk=payment.pk)
                 if payment.state not in POLLED_STATES:
-                    continue # race condition
+                    continue  # race condition
 
                 data: OrderStatus = xpay.get_order_status(
                     payment=payment, provider=provider

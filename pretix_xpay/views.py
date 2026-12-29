@@ -18,14 +18,14 @@ from pretix.multidomain.urlreverse import eventreverse
 import pretix_xpay.xpay_api as xpay
 from pretix_xpay.constants import (
     HASH_TAG,
+    XPAY_RESULT_AUTHORIZED,
+    XPAY_RESULT_CAPTURED,
     XPAY_STATUS_FAILS,
     XPAY_STATUS_PENDING,
     XPAY_STATUS_SUCCESS,
-    XPAY_RESULT_AUTHORIZED,
-    XPAY_RESULT_CAPTURED,
 )
 from pretix_xpay.payment import XPayPaymentProvider
-from pretix_xpay.utils import OrderStatus, get_settings_object, mark_payment_canceled
+from pretix_xpay.utils import get_settings_object, mark_payment_canceled
 
 PENDING_OR_CREATED_STATES = (
     OrderPayment.PAYMENT_STATE_PENDING,
@@ -74,22 +74,31 @@ class XPayOrderView:
 
             if payment.state == OrderPayment.PAYMENT_STATE_CONFIRMED:
                 return  # race condition
-            
-            if payment.state in (OrderPayment.PAYMENT_STATE_CANCELED, OrderPayment.PAYMENT_STATE_FAILED):
+
+            if payment.state in (
+                OrderPayment.PAYMENT_STATE_CANCELED,
+                OrderPayment.PAYMENT_STATE_FAILED,
+            ):
                 # It may have been refunded after XPay signed these params, so ask XPay again
                 try:
                     status = xpay.get_order_status(payment, provider).status
                 except Exception as e:
-                    raise PaymentException(f"Unable to check the payment status: {repr(e)}")
+                    raise PaymentException(
+                        f"Unable to check the payment status: {repr(e)}"
+                    )
                 if status not in (XPAY_RESULT_AUTHORIZED + XPAY_RESULT_CAPTURED):
-                    raise PaymentException(f"The payment is not valid anymore: {status}")
+                    raise PaymentException(
+                        f"The payment is not valid anymore: {status}"
+                    )
                 if status in XPAY_RESULT_CAPTURED:
                     # Nothing left to capture: let the poller confirm it
                     payment.state = OrderPayment.PAYMENT_STATE_PENDING
                     payment.save(update_fields=["state"])
                     messages.info(
                         self.request,
-                        _("You payment is now pending. You will be notified either if the payment is confirmed or not."),
+                        _(
+                            "You payment is now pending. You will be notified either if the payment is confirmed or not."
+                        ),
                     )
                     return
 
@@ -170,7 +179,9 @@ class ReturnView(XPayOrderView, View):
             return self._redirect_to_order()
 
         elif self.kwargs.get("result") == "ok":
-            if not xpay.return_page_validate_digest(self.request, self.pprov, self.payment):
+            if not xpay.return_page_validate_digest(
+                self.request, self.pprov, self.payment
+            ):
                 logger.error(
                     f"XPAY_return_handle [{self.payment.full_id}]: HMAC verification failed."
                 )

@@ -36,7 +36,7 @@ XPAY_RESULT_CANCELED = [
     "Non generato",
     "Chiuso da backoffice",
     "Annullato",
-    "Sospeso"
+    "Sospeso",
 ]
 XPAY_REFUND_REFUSED = ["Storno Negato", "Storno Annullato", "Non valido"]
 

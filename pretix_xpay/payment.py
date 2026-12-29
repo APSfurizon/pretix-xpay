@@ -23,7 +23,11 @@ from pretix_xpay.constants import (
     XPAY_RESULT_PENDING,
     XPAY_RESULT_REFUNDED,
 )
-from pretix_xpay.utils import get_settings_object, send_refund_needed_email, is_refund_enabled
+from pretix_xpay.utils import (
+    get_settings_object,
+    is_refund_enabled,
+    send_refund_needed_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -190,7 +194,7 @@ class XPayPaymentProvider(BasePaymentProvider):
                 OrderPayment.PAYMENT_STATE_PENDING,
             ):
                 raise PaymentException(f"Payment is already {payment.state}")
-            
+
             try:
                 try:
                     order_status = xpay.get_order_status(payment=payment, provider=self)
@@ -405,13 +409,17 @@ class XPayPaymentProvider(BasePaymentProvider):
     def payment_refund_supported(self, payment: OrderPayment) -> bool:
         settings = get_settings_object(payment.order.event)
         enabled = is_refund_enabled(settings)
-        logger.debug(f"Order {payment.order.code} event {payment.order.event.slug} refund enabled: {enabled}. Type: {type(enabled)}")
+        logger.debug(
+            f"Order {payment.order.code} event {payment.order.event.slug} refund enabled: {enabled}. Type: {type(enabled)}"
+        )
         return enabled
 
     def payment_partial_refund_supported(self, payment: OrderPayment) -> bool:
         settings = get_settings_object(payment.order.event)
         enabled = is_refund_enabled(settings)
-        logger.debug(f"Order {payment.order.code} event {payment.order.event.slug} partialrefund enabled: {enabled}. Type: {type(enabled)}")
+        logger.debug(
+            f"Order {payment.order.code} event {payment.order.event.slug} partialrefund enabled: {enabled}. Type: {type(enabled)}"
+        )
         return enabled
 
     def payment_prepare(self, request, payment):
