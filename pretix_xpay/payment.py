@@ -3,6 +3,7 @@ import logging
 from collections import OrderedDict
 from datetime import datetime
 from django import forms
+from django.db import transaction
 from django.http import Http404, HttpRequest
 from django.template.loader import get_template
 from django.utils.translation import gettext_lazy as _
@@ -22,7 +23,11 @@ from pretix_xpay.constants import (
     XPAY_RESULT_PENDING,
     XPAY_RESULT_REFUNDED,
 )
-from pretix_xpay.utils import get_settings_object, send_refund_needed_email, is_refund_enabled
+from pretix_xpay.utils import (
+    get_settings_object,
+    is_refund_enabled,
+    send_refund_needed_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -133,7 +138,7 @@ class XPayPaymentProvider(BasePaymentProvider):
                     help_text=_(
                         "Pending and newly created payment orders are refreshed with regular intervals, "
                         "to check if the user have actually paid, but left the process of returning back to pretix's pages. "
-                        "This timeout specifies in how much time the payment should be considered over and should be marked as expired."
+                        "This timeout specifies in how much time the payment should be considered over and should be marked as failed."
                     ),
                 ),
             ),
@@ -181,56 +186,65 @@ class XPayPaymentProvider(BasePaymentProvider):
         logger.info(
             f"XPAY_cancel_payment [{payment.full_id}]: Trying to cancel a payment"
         )
-        try:
+        with transaction.atomic():
+            # Wait for any other request working on this payment, then check if it can still be canceled
+            payment = OrderPayment.objects.select_for_update().get(pk=payment.pk)
+            if payment.state not in (
+                OrderPayment.PAYMENT_STATE_CREATED,
+                OrderPayment.PAYMENT_STATE_PENDING,
+            ):
+                raise PaymentException(f"Payment is already {payment.state}")
+
             try:
-                order_status = xpay.get_order_status(payment=payment, provider=self)
-            except Http404:
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Order not found"
-                )
-                super().cancel_payment(payment)
-                raise Exception("Payment not found")
+                try:
+                    order_status = xpay.get_order_status(payment=payment, provider=self)
+                except Http404:
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Order not found"
+                    )
+                    super().cancel_payment(payment)
+                    raise Exception("Payment not found")
 
-            if (
-                order_status.status in XPAY_RESULT_AUTHORIZED
-                or order_status.status in XPAY_RESULT_PENDING
-            ):
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Refunding preauth payment"
-                )
-                xpay.refund_preauth(payment, self)
-                super().cancel_payment(payment)
+                if (
+                    order_status.status in XPAY_RESULT_AUTHORIZED
+                    or order_status.status in XPAY_RESULT_PENDING
+                ):
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Refunding preauth payment"
+                    )
+                    xpay.refund_preauth(payment, self)
+                    super().cancel_payment(payment)
 
-            elif order_status.status in XPAY_RESULT_CAPTURED:
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Preauthorized payment was already captured!"
-                )
-                super().cancel_payment(payment)
-                send_refund_needed_email(
-                    payment, origin="XPayPaymentProvider.cancel_payment"
-                )
-                raise Exception("Pre-authorized payment was already captured")
+                elif order_status.status in XPAY_RESULT_CAPTURED:
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Preauthorized payment was already captured!"
+                    )
+                    super().cancel_payment(payment)
+                    send_refund_needed_email(
+                        payment, origin="XPayPaymentProvider.cancel_payment"
+                    )
+                    raise Exception("Pre-authorized payment was already captured")
 
-            elif (
-                order_status.status in XPAY_RESULT_REFUNDED
-                or order_status.status in XPAY_RESULT_CANCELED
-            ):
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Payment was already in refunded or canceled state"
-                )
-                super().cancel_payment(payment)
+                elif (
+                    order_status.status in XPAY_RESULT_REFUNDED
+                    or order_status.status in XPAY_RESULT_CANCELED
+                ):
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Payment was already in refunded or canceled state"
+                    )
+                    super().cancel_payment(payment)
 
-            else:
-                logger.error(
-                    f"XPAY_cancel_payment [{payment.full_id}]: Unknown state {order_status.status}. Cancling the payment anyway"
-                )
-                super().cancel_payment(payment)
-                raise Exception(f"Unknown state: {order_status.status}")
+                else:
+                    logger.error(
+                        f"XPAY_cancel_payment [{payment.full_id}]: Unknown state {order_status.status}. Cancling the payment anyway"
+                    )
+                    super().cancel_payment(payment)
+                    raise Exception(f"Unknown state: {order_status.status}")
 
-        except BaseException as e:
-            logger.warning(
-                f"A warning occurred while trying to cancel the payment {payment.full_id}: {repr(e)}"
-            )
+            except BaseException as e:
+                logger.warning(
+                    f"A warning occurred while trying to cancel the payment {payment.full_id}: {repr(e)}"
+                )
 
     def payment_form_render(self, request) -> str:
         """Renders an explainatory paragraph"""
@@ -272,31 +286,37 @@ class XPayPaymentProvider(BasePaymentProvider):
         amount = None
         cardInfo = None
         if payment_info is not None:
-            if (
-                "data" in payment_info
-                and payment_info["data"] is not None
-                and "orario" in payment_info
-                and payment_info["orario"] is not None
-            ):
-                d = int(payment_info["data"])
-                o = int(payment_info["orario"])
-                date = datetime(
-                    (d // 10000) % 10000,
-                    (d // 100) % 100,
-                    (d // 1) % 100,
-                    (o // 10000) % 100,
-                    (o // 100) % 100,
-                    (o // 1) % 100,
-                ).strftime("%Y-%m-%d %H:%M:%S")
-            if (
-                "divisa" in payment_info
-                and payment_info["divisa"] is not None
-                and "importo" in payment_info
-                and payment_info["importo"] is not None
-            ):
-                i = int(payment_info["importo"])
-                d = payment_info["divisa"]
-                amount = f"{d} {i // 100}.{i % 100}"
+            try:
+                if (
+                    "data" in payment_info
+                    and payment_info["data"] is not None
+                    and "orario" in payment_info
+                    and payment_info["orario"] is not None
+                ):
+                    d = int(payment_info["data"])
+                    o = int(payment_info["orario"])
+                    date = datetime(
+                        (d // 10000) % 10000,
+                        (d // 100) % 100,
+                        (d // 1) % 100,
+                        (o // 10000) % 100,
+                        (o // 100) % 100,
+                        (o // 1) % 100,
+                    ).strftime("%Y-%m-%d %H:%M:%S")
+                if (
+                    "divisa" in payment_info
+                    and payment_info["divisa"] is not None
+                    and "importo" in payment_info
+                    and payment_info["importo"] is not None
+                ):
+                    i = int(payment_info["importo"])
+                    d = payment_info["divisa"]
+                    amount = f"{d} {i // 100}.{i % 100}"
+            except ValueError as e:
+                # The ko page saves whatever is in its url, so there could be anything here
+                logger.warning(
+                    f"XPAY_payment_control_render [{payment.full_id}]: Invalid payment info: {repr(e)}"
+                )
             if (
                 "pan" in payment_info
                 and payment_info["pan"] is not None
@@ -389,13 +409,17 @@ class XPayPaymentProvider(BasePaymentProvider):
     def payment_refund_supported(self, payment: OrderPayment) -> bool:
         settings = get_settings_object(payment.order.event)
         enabled = is_refund_enabled(settings)
-        logger.debug(f"Order {payment.order.code} event {payment.order.event.slug} refund enabled: {enabled}. Type: {type(enabled)}")
+        logger.debug(
+            f"Order {payment.order.code} event {payment.order.event.slug} refund enabled: {enabled}. Type: {type(enabled)}"
+        )
         return enabled
 
     def payment_partial_refund_supported(self, payment: OrderPayment) -> bool:
         settings = get_settings_object(payment.order.event)
         enabled = is_refund_enabled(settings)
-        logger.debug(f"Order {payment.order.code} event {payment.order.event.slug} partialrefund enabled: {enabled}. Type: {type(enabled)}")
+        logger.debug(
+            f"Order {payment.order.code} event {payment.order.event.slug} partialrefund enabled: {enabled}. Type: {type(enabled)}"
+        )
         return enabled
 
     def payment_prepare(self, request, payment):

@@ -14,13 +14,35 @@ jobs:
   test:
     runs-on: ubuntu-latest
     name: Tests
+    # Some tests need to lock single payments, and SQLite can't do it
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: pretix
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    env:
+      PRETIX_DATABASE_BACKEND: postgresql
+      PRETIX_DATABASE_NAME: pretix
+      PRETIX_DATABASE_USER: postgres
+      PRETIX_DATABASE_PASSWORD: postgres
+      PRETIX_DATABASE_HOST: localhost
+      PRETIX_DATABASE_PORT: 5432
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v4
       - name: Set up Python 3.11
-        uses: actions/setup-python@v1
+        uses: actions/setup-python@v5
         with:
-          python-version: 3.11
-      - uses: actions/cache@v1
+          python-version: "3.11"
+      - uses: actions/cache@v4
         with:
           path: ~/.cache/pip
           key: ${{ runner.os }}-pip-${{ hashFiles('**/setup.py') }}

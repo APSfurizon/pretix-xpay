@@ -1,6 +1,7 @@
 import hashlib
 import logging
 from datetime import datetime
+from django.db import transaction
 from django.utils.translation import gettext_lazy as _
 from i18nfield.strings import LazyI18nString
 from pretix.base.models import Event, Order, OrderPayment, OrderPosition
@@ -13,6 +14,8 @@ from pretix_xpay.constants import (
     LANGUAGES_TRANSLATION,
     PROD_URL,
     TEST_URL,
+    XPAY_OPERATION_REFUND,
+    XPAY_REFUND_REFUSED,
     XPAY_RESULT_AUTHORIZED,
     XPAY_RESULT_CANCELED,
     XPAY_RESULT_CAPTURED,
@@ -110,6 +113,32 @@ def send_refund_needed_email(orderPayment: OrderPayment, origin: str = "-") -> N
         mail(to, subject, body, ctx)
 
 
+def mark_payment_canceled(
+    payment: OrderPayment, info: dict = None, log_data: dict = None
+) -> bool:
+    """
+    Marks an unfinished payment as canceled, so poll_pending_payments keeps checking it.
+    Payments which already reached another state (eg. confirmed) are left untouched.
+    """
+    with transaction.atomic():
+        locked = OrderPayment.objects.select_for_update().get(pk=payment.pk)
+        if locked.state not in (
+            OrderPayment.PAYMENT_STATE_CREATED,
+            OrderPayment.PAYMENT_STATE_PENDING,
+        ):
+            return False
+        if info:
+            locked.info_data = {**locked.info_data, **info}
+        locked.state = OrderPayment.PAYMENT_STATE_CANCELED
+        locked.save(update_fields=["state", "info"])
+    payment.refresh_from_db()
+    payment.order.log_action(
+        "pretix.event.order.payment.canceled",
+        {"local_id": payment.local_id, "provider": payment.provider, "data": log_data},
+    )
+    return True
+
+
 def translate_language(order: Order) -> str:
     return (
         LANGUAGES_TRANSLATION[order.locale]
@@ -160,6 +189,8 @@ class OrderOperation:
 class OrderReport:
     def __init__(self, report: dict, transaction_id: str):
         self.operations = []
+        self.full_data = report
+        self.details = None
         # If order is not created
         if report["stato"] in XPAY_RESULT_CANCELED:
             self.fallback_status = report["stato"]
@@ -203,22 +234,23 @@ class OrderReport:
             for op in details["operazioni"]:
                 op_to_add = OrderOperation(op)
                 self.operations.append(op_to_add)
-        self.full_data = report
 
     def operation_status(self):
-        return (
-            None
-            if len(self.operations) == 0
-            else sorted(self.operations, key=lambda os: os.timestamp)[0].status
-        )
+        # Refused refunds don't change anything, so we ignore them
+        operations = [
+            op
+            for op in self.operations
+            if not (
+                op.type == XPAY_OPERATION_REFUND and op.status in XPAY_REFUND_REFUSED
+            )
+        ]
+        if len(operations) == 0:
+            return self.fallback_status
+        return max(operations, key=lambda op: op.timestamp).status
 
     @property
     def status(self):
-        return (
-            self.fallback_status
-            if len(self.operations) == 0
-            else self.operation_status()
-        )
+        return self.operation_status()
 
 
 class OrderStatus:
@@ -261,6 +293,8 @@ class OrderStatus:
             return 3
         elif status in XPAY_RESULT_CAPTURED:
             return 4
+        else:
+            return -1
 
     def findBestReport(self) -> OrderReport:
         val = -1

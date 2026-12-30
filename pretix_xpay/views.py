@@ -18,12 +18,14 @@ from pretix.multidomain.urlreverse import eventreverse
 import pretix_xpay.xpay_api as xpay
 from pretix_xpay.constants import (
     HASH_TAG,
+    XPAY_RESULT_AUTHORIZED,
+    XPAY_RESULT_CAPTURED,
     XPAY_STATUS_FAILS,
     XPAY_STATUS_PENDING,
     XPAY_STATUS_SUCCESS,
 )
 from pretix_xpay.payment import XPayPaymentProvider
-from pretix_xpay.utils import get_settings_object
+from pretix_xpay.utils import get_settings_object, mark_payment_canceled
 
 PENDING_OR_CREATED_STATES = (
     OrderPayment.PAYMENT_STATE_PENDING,
@@ -73,6 +75,33 @@ class XPayOrderView:
             if payment.state == OrderPayment.PAYMENT_STATE_CONFIRMED:
                 return  # race condition
 
+            if payment.state in (
+                OrderPayment.PAYMENT_STATE_CANCELED,
+                OrderPayment.PAYMENT_STATE_FAILED,
+            ):
+                # It may have been refunded after XPay signed these params, so ask XPay again
+                try:
+                    status = xpay.get_order_status(payment, provider).status
+                except Exception as e:
+                    raise PaymentException(
+                        f"Unable to check the payment status: {repr(e)}"
+                    )
+                if status not in (XPAY_RESULT_AUTHORIZED + XPAY_RESULT_CAPTURED):
+                    raise PaymentException(
+                        f"The payment is not valid anymore: {status}"
+                    )
+                if status in XPAY_RESULT_CAPTURED:
+                    # Nothing left to capture: let the poller confirm it
+                    payment.state = OrderPayment.PAYMENT_STATE_PENDING
+                    payment.save(update_fields=["state"])
+                    messages.info(
+                        self.request,
+                        _(
+                            "You payment is now pending. You will be notified either if the payment is confirmed or not."
+                        ),
+                    )
+                    return
+
             payment.info_data = {**payment.info_data, **get_params}
             payment.save(update_fields=["info"])
 
@@ -102,21 +131,22 @@ class XPayOrderView:
                     self.request,
                     _("The payment has failed. You can click below to try again."),
                 )
-                payment.fail(
-                    info={"error": str(_("Payment result is in a failed status"))}
+                mark_payment_canceled(
+                    payment,
+                    info={"error": str(_("Payment result is in a failed status"))},
                 )
                 return
             else:
                 logger.info(
-                    f"XPAY_order_process_result [{payment.full_id}]: Unrecognized state {get_params['ESITO']}"
+                    f"XPAY_order_process_result [{payment.full_id}]: Unrecognized state {get_params['esito']}"
                 )
                 raise PaymentException("Unrecognized state.")
 
-        # Fallback if payment is success
-        xpay.confirm_payment_and_capture_from_preauth(payment, provider, self.order)
-        logger.info(
-            f"XPAY_order_process_result [{payment.full_id}]: Payment processed succesfully"
-        )
+            # Fallback if payment is success
+            xpay.confirm_payment_and_capture_from_preauth(payment, provider, self.order)
+            logger.info(
+                f"XPAY_order_process_result [{payment.full_id}]: Payment processed succesfully"
+            )
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -133,7 +163,8 @@ class ReturnView(XPayOrderView, View):
             logger.error(
                 f"XPAY_return_handle [{self.payment.full_id}]: payment failed gracefully."
             )
-            self.payment.fail(
+            mark_payment_canceled(
+                self.payment,
                 info=dict(data.items()),
                 log_data={"result": self.kwargs.get("result"), **dict(data.items())},
             )
@@ -141,20 +172,16 @@ class ReturnView(XPayOrderView, View):
                 self.request,
                 _("The payment has failed. You can click below to try again."),
             )
-            try:
-                # We've faced a coolTM nexi bug, where an user was redirected back to the KO page, however the preauthorize was successful.
-                # At midnight pretix automatically captured his preauth, taking the money from his card, but since the pretix payment
-                # was in a failed state, it was never refreshed and his order never went overpaid.
-                # This call here is to try to prevent this from happening
-                xpay.refund_preauth(self.payment, self.pprov, sendKoEmail=False)
-            except PaymentException as e:
-                logger.error(
-                    f"ReturnView [{self.payment.full_id}]: refund_preauth failed after the user was redirected back to KO page: {repr(e)}"
-                )
+            # We've faced a coolTM nexi bug, where an user was redirected back to the KO page, however the preauthorize was successful.
+            # At midnight pretix automatically captured his preauth, taking the money from his card, but since the pretix payment
+            # was in a failed state, it was never refreshed and his order never went overpaid.
+            # To prevent users abusing the refund call on a ko page, we're letting the run_periodic automatically capture the payment in case
             return self._redirect_to_order()
 
         elif self.kwargs.get("result") == "ok":
-            if not xpay.return_page_validate_digest(self.request, self.pprov):
+            if not xpay.return_page_validate_digest(
+                self.request, self.pprov, self.payment
+            ):
                 logger.error(
                     f"XPAY_return_handle [{self.payment.full_id}]: HMAC verification failed."
                 )
@@ -192,12 +219,13 @@ class ReturnView(XPayOrderView, View):
                     % repr(e),
                 )
                 if self.payment.state in PENDING_OR_CREATED_STATES:
-                    self.payment.fail(log_data={"exception": str(e)})
+                    mark_payment_canceled(self.payment, log_data={"exception": str(e)})
 
             return self._redirect_to_order()
 
         else:
-            self.payment.fail(
+            mark_payment_canceled(
+                self.payment,
                 info=dict(data.items()),
                 log_data={"result": self.kwargs.get("result"), **dict(data.items())},
             )
@@ -211,6 +239,8 @@ class ReturnView(XPayOrderView, View):
             return self._redirect_to_order()
 
     def _redirect_to_order(self):
+        # If something went wrong the confirmation is undone, but self.order could still say that it's paid
+        self.order.refresh_from_db()
         return redirect(
             eventreverse(
                 self.request.event,
