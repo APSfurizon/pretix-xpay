@@ -70,6 +70,8 @@ class XPaySimulator:
         self.tamper = {}
         # endpoint -> function, called once while XPay is processing a request
         self.during = {}
+        # Transaction code of the last request
+        self.last_transaction = None
         self._lock = threading.RLock()
         self._clock = datetime(2026, 1, 1, 10, 0, 0)
 
@@ -260,6 +262,7 @@ class XPaySimulator:
         self.urls.append(url)
         with self._lock:
             self.calls.append(endpoint)
+            self.last_transaction = json["codiceTransazione"]
             self._check_request(endpoint, json)
         if self.offline:
             raise requests.ConnectionError("XPay is offline")

@@ -174,22 +174,32 @@ def test_an_error_does_not_stop_the_other_payments(shop, xpay):
     assert [p.state for p in payments] == [CONFIRMED, CREATED, CONFIRMED]
 
 
+def poll_two_payments(shop, action):
+    """
+    Polls two payments, and calls the given action on the second one while XPay is answering about the first.
+    The order in which the payments are polled isn't guaranteed, so we find it out while polling
+    """
+    payments = [shop.new_payment().authorize() for _ in range(2)]
+
+    def during():
+        payments.sort(key=lambda p: p.transaction != shop.xpay.last_transaction)
+        action(payments[1])
+
+    shop.xpay.during[STATUS] = during
+    shop.poll()
+    return payments
+
+
 def test_payment_changed_while_polling_the_previous_ones(shop, xpay):
     """The list of payments is loaded at the beginning, so it can be old"""
-    first, second = shop.new_payment(), shop.new_payment()
-    first.authorize()
-    second.authorize()
-    xpay.during[STATUS] = lambda: second.set(state=FAILED)
-    shop.poll()
+    first, second = poll_two_payments(shop, lambda p: p.set(state=FAILED))
     assert first.state == CONFIRMED
     assert second.state == FAILED
     assert xpay.calls_to(STATUS) == 1
 
 
 def test_payment_refunded_while_polling_the_previous_ones(shop, xpay):
-    first, second = shop.new_payment().authorize(), shop.new_payment().authorize()
-    xpay.during[STATUS] = second.cancel
-    shop.poll()
+    first, second = poll_two_payments(shop, lambda p: p.cancel())
     assert first.state == CONFIRMED
     assert second.state == FAILED
     assert not second.is_paid
