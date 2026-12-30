@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-07-05 17:08+0200\n"
+"POT-Creation-Date: 2026-12-30 11:38+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: pretix_xpay/apps.py:17 pretix_xpay/payment.py:32
+#: pretix_xpay/apps.py:17 pretix_xpay/payment.py:37
 msgid "XPay"
 msgstr ""
 
@@ -30,15 +30,15 @@ msgid ""
 "track of the payments made through this plugin!"
 msgstr ""
 
-#: pretix_xpay/payment.py:33
+#: pretix_xpay/payment.py:38
 msgid "Pay through XPay"
 msgstr ""
 
-#: pretix_xpay/payment.py:48
+#: pretix_xpay/payment.py:53
 msgid "Enable full and partial refunds"
 msgstr ""
 
-#: pretix_xpay/payment.py:50
+#: pretix_xpay/payment.py:55
 msgid ""
 "If this is set to true, this payment provider will issue refunds towards "
 "XPay, effectively sending money back to the customer automatically. It is "
@@ -46,99 +46,99 @@ msgid ""
 "provent accidental money to be trasfered back to customers."
 msgstr ""
 
-#: pretix_xpay/payment.py:61
+#: pretix_xpay/payment.py:66
 msgid "XPay's Alias key"
 msgstr ""
 
-#: pretix_xpay/payment.py:63
+#: pretix_xpay/payment.py:68
 msgid "Check your backoffice area to recover the Alias value."
 msgstr ""
 
-#: pretix_xpay/payment.py:71
+#: pretix_xpay/payment.py:76
 msgid "Mac's hash algorithm"
 msgstr ""
 
-#: pretix_xpay/payment.py:77
+#: pretix_xpay/payment.py:82
 msgid ""
 "By default it is set to SHA-1, contact XPay's support in order to use "
 "SHA-256."
 msgstr ""
 
-#: pretix_xpay/payment.py:84
+#: pretix_xpay/payment.py:89
 msgid "Mac Secret"
 msgstr ""
 
-#: pretix_xpay/payment.py:86
+#: pretix_xpay/payment.py:91
 msgid ""
 "Check your backoffice area to recover the mac secret value. It is used to "
 "secure the hash"
 msgstr ""
 
-#: pretix_xpay/payment.py:94
+#: pretix_xpay/payment.py:99
 msgid "TEST - XPay's Alias key"
 msgstr ""
 
-#: pretix_xpay/payment.py:96
+#: pretix_xpay/payment.py:101
 msgid ""
 "Check your backoffice area to recover the Alias value. This is used ONLY "
 "when the event is in test mode. If not set, it will fallback to the default "
 "Alias key."
 msgstr ""
 
-#: pretix_xpay/payment.py:106
+#: pretix_xpay/payment.py:111
 msgid "TEST - Mac Secret"
 msgstr ""
 
-#: pretix_xpay/payment.py:108
+#: pretix_xpay/payment.py:113
 msgid ""
 "Check your backoffice area to recover the mac secret value. It is used to "
 "secure the hashThis is used ONLY when the event is in test mode. If not set, "
 "it will fallback to the default Mac secret."
 msgstr ""
 
-#: pretix_xpay/payment.py:118
+#: pretix_xpay/payment.py:123
 msgid "Order id salt"
 msgstr ""
 
-#: pretix_xpay/payment.py:120
+#: pretix_xpay/payment.py:125
 msgid ""
 "To generate xpay order ids we need a random, secret string to prevent "
 "malicious users from generating fake order ids. "
 msgstr ""
 
-#: pretix_xpay/payment.py:129
+#: pretix_xpay/payment.py:134
 msgid "Pending order timeout (mins)"
 msgstr ""
 
-#: pretix_xpay/payment.py:134
+#: pretix_xpay/payment.py:139
 msgid ""
 "Pending and newly created payment orders are refreshed with regular "
 "intervals, to check if the user have actually paid, but left the process of "
 "returning back to pretix's pages. This timeout specifies in how much time "
-"the payment should be considered over and should be marked as expired."
+"the payment should be considered over and should be marked as failed."
 msgstr ""
 
-#: pretix_xpay/payment.py:143
+#: pretix_xpay/payment.py:148
 msgid "Failed payments email address"
 msgstr ""
 
-#: pretix_xpay/payment.py:145
+#: pretix_xpay/payment.py:150
 msgid ""
 "Enter an email address recipient for manual verification requests. It might "
 "happen because of a failed refund request, or an already charged payment."
 msgstr ""
 
-#: pretix_xpay/payment.py:153
+#: pretix_xpay/payment.py:158
 msgid "Enable test endpoints"
 msgstr ""
 
-#: pretix_xpay/payment.py:155
+#: pretix_xpay/payment.py:160
 msgid ""
 "This enables the endpoints /poll_pending_payments and /"
 "test_manual_refund_email for events in testmode"
 msgstr ""
 
-#: pretix_xpay/payment.py:169
+#: pretix_xpay/payment.py:174
 #, python-brace-format
 msgid ""
 "The XPay plugin is operating in test mode. No money will actually be "
@@ -150,7 +150,7 @@ msgstr ""
 msgid "XPay reported an event (Status {status})."
 msgstr ""
 
-#: pretix_xpay/signals.py:115
+#: pretix_xpay/signals.py:132
 msgid "Payment in refund or canceled state"
 msgstr ""
 
@@ -245,11 +245,11 @@ msgstr ""
 msgid "Continue"
 msgstr ""
 
-#: pretix_xpay/utils.py:90
+#: pretix_xpay/utils.py:93
 msgid "Severe error in XPay's payment process"
 msgstr ""
 
-#: pretix_xpay/utils.py:93
+#: pretix_xpay/utils.py:96
 #, python-brace-format
 msgid ""
 "A severe error occurred while processing the OrderPayment {op_full_id} with "
@@ -266,47 +266,47 @@ msgid ""
 "xpay/"
 msgstr ""
 
-#: pretix_xpay/utils.py:146
+#: pretix_xpay/utils.py:175
 msgid "Could not parse operation."
 msgstr ""
 
-#: pretix_xpay/utils.py:186 pretix_xpay/utils.py:199 pretix_xpay/utils.py:243
+#: pretix_xpay/utils.py:217 pretix_xpay/utils.py:230 pretix_xpay/utils.py:275
 #, python-format
 msgid "Could not parse order %s"
 msgstr ""
 
-#: pretix_xpay/views.py:91
+#: pretix_xpay/views.py:100 pretix_xpay/views.py:120
 msgid ""
 "You payment is now pending. You will be notified either if the payment is "
 "confirmed or not."
 msgstr ""
 
-#: pretix_xpay/views.py:103 pretix_xpay/views.py:142 pretix_xpay/views.py:206
+#: pretix_xpay/views.py:132 pretix_xpay/views.py:173 pretix_xpay/views.py:234
 msgid "The payment has failed. You can click below to try again."
 msgstr ""
 
-#: pretix_xpay/views.py:106
+#: pretix_xpay/views.py:136
 msgid "Payment result is in a failed status"
 msgstr ""
 
-#: pretix_xpay/views.py:164
+#: pretix_xpay/views.py:191
 msgid ""
 "Sorry, we could not validate the payment result. Please try again or contact "
 "the event organizer to check if your payment was successful."
 msgstr ""
 
-#: pretix_xpay/views.py:180
+#: pretix_xpay/views.py:207
 msgid ""
 "The was an availability error while confirming your order! A refund has been "
 "issued."
 msgstr ""
 
-#: pretix_xpay/views.py:190
+#: pretix_xpay/views.py:217
 #, python-format
 msgid "The payment has failed. You can click below to try again. Details: %s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:158
+#: pretix_xpay/xpay_api.py:168
 #, python-format
 msgid ""
 "An error occurred with the XPay's servers while capturing the order. Contact "
@@ -315,7 +315,7 @@ msgid ""
 "the transaction code #%s. Exception: %s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:181
+#: pretix_xpay/xpay_api.py:191
 #, python-format
 msgid ""
 "Preauth confirm request failed with error code %d: %s. Contact the event "
@@ -324,7 +324,7 @@ msgid ""
 "transaction code #%s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:200
+#: pretix_xpay/xpay_api.py:210
 #, python-format
 msgid ""
 "Unable to validate the preauth confirm. Contact the event organizer and "
@@ -332,7 +332,7 @@ msgid ""
 "trasferred from your account. Be sure to remember the transaction code #%s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:217
+#: pretix_xpay/xpay_api.py:227
 #, python-format
 msgid ""
 "Unknown server response (%s) in the preauth confirm process. Contact the "
@@ -341,7 +341,7 @@ msgid ""
 "the transaction code #%s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:270
+#: pretix_xpay/xpay_api.py:280
 #, python-format
 msgid ""
 "An error occurred with the XPay's servers while issuing a refund of a "
@@ -349,7 +349,7 @@ msgid ""
 "to remember the transaction code #%s. Exception: %s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:298
+#: pretix_xpay/xpay_api.py:308
 #, python-format
 msgid ""
 "Preauth refund request failed with error code %d: %s. Contact the event "
@@ -357,14 +357,14 @@ msgid ""
 "transaction code #%s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:316
+#: pretix_xpay/xpay_api.py:326
 #, python-format
 msgid ""
 "Unable to validate the preauth refund. Contact the event organizer to "
 "execute the refund manually. Be sure to remember the transaction code #%s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:332
+#: pretix_xpay/xpay_api.py:342
 #, python-format
 msgid ""
 "Unknown server response (%s) in the preauth confirm process. Contact the "
@@ -372,29 +372,29 @@ msgid ""
 "transaction code #%s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:374
+#: pretix_xpay/xpay_api.py:384
 #, python-format
 msgid "XPay server error while checking the status for %s. Exception: %s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:384
+#: pretix_xpay/xpay_api.py:394
 #, python-format
 msgid ""
 "Unable to check the order status for %s. Error code: %d. Error message: "
 "\"%s\""
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:394 pretix_xpay/xpay_api.py:541
+#: pretix_xpay/xpay_api.py:404 pretix_xpay/xpay_api.py:551
 #, python-format
 msgid "Invalid parameter \"esito\" (%s) for %s."
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:408
+#: pretix_xpay/xpay_api.py:418
 #, python-format
 msgid "Unable to validate the order status for %s."
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:517
+#: pretix_xpay/xpay_api.py:527
 #, python-format
 msgid ""
 "An error occurred with the XPay's servers while refunding the order. Contact "
@@ -403,16 +403,16 @@ msgid ""
 "remember the transaction code #%s. Exception: %s"
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:529
+#: pretix_xpay/xpay_api.py:539
 #, python-format
 msgid "Unable to refund payment %s. Error code: %d. Error message: \"%s\""
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:558
+#: pretix_xpay/xpay_api.py:568
 #, python-format
 msgid "Unable to validate refund response for %s."
 msgstr ""
 
-#: pretix_xpay/xpay_api.py:577
+#: pretix_xpay/xpay_api.py:587
 msgid "Could not reach payment provider."
 msgstr ""

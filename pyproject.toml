@@ -3,7 +3,7 @@ name = "pretix-xpay"
 dynamic = ["version"]
 description = "Accept payments through the Nexi's XPay interface"
 readme = "README.rst"
-license = {text = "Apache"}
+license = "Apache-2.0"
 keywords = ["pretix"]
 authors = [
     {name = "Furizon Team", email = "webservice@furizon.net"},
@@ -25,7 +25,7 @@ build = "pretix_plugin_build.build:CustomBuild"
 
 [build-system]
 requires = [
-    "setuptools",
+    "setuptools>=77.0.3",
     "pretix-plugin-build",
 ]
 
@@ -41,4 +41,4 @@ version = {attr = "pretix_xpay.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["pretix*"]
-namespaces = false
+namespaces = true
